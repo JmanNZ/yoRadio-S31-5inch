@@ -1,0 +1,2 @@
+yoRadio-S31 local patch of Arduino_GFX 1.7.0:
+- databus/Arduino_ESP32SPI.{h,cpp}: removed CONFIG_IDF_TARGET_ESP32S31 from the target guard (does not compile on S31).

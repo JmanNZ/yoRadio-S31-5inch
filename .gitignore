@@ -1,0 +1,13 @@
+# build output (PlatformIO / ESP-IDF regenerate all of these)
+.pio/
+.vscode/
+managed_components/
+sdkconfig.*
+dependencies.lock
+*.bin
+*.elf
+*.map
+# personal settings
+mqttoptions.h
+data/data/wifi.csv
+*.tar.gz
