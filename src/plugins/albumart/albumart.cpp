@@ -9,6 +9,7 @@
 #include "../../core/config.h"
 #include "../../core/display.h"
 #include "../../core/player.h"
+#include "../../displays/modernui.h"
 #include "match.h"
 #include "../../core/health.h"
 
@@ -32,6 +33,7 @@ static volatile int shown = 0;                            // 0 = none, else buff
 
 CoverBox albumArtBox() {
   if (config.store.vuLayout == 0) return { 672, 268, 112 };   // Default: where the weather icon is (right)
+  if (modernUI()) return { 44, 189, 112 };                     // modern look: left of the clock frame
   return { 42, 184, 160 };                                    // BoomBox etc.: left of the clock
 }
 
@@ -211,7 +213,7 @@ class AlbumArtPlugin : public Plugin {
       mtx = xSemaphoreCreateMutex();
       esp_err_t e = jpeg_new_decoder_engine(&eng, &jpeg);
       if (!inBuf || !out[0] || !out[1] || e != ESP_OK) { log_e("[ART] disabled: %s", esp_err_to_name(e)); return; }
-      xTaskCreate(artTask, "albumart", 10240, nullptr, 1, &task);
+      xTaskCreatePinnedToCore(artTask, "albumart", 10240, nullptr, 1, &task, 0);   // core 0: keep core 1 for the stream reader + decoder
     }
     void on_track_change() override { setWanted(config.store.albumArtOff ? "" : config.station.title); }
     void on_stop_play() override { setWanted(""); }

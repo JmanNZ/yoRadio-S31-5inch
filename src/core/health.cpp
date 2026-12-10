@@ -1,8 +1,11 @@
 #include "health.h"
+#include "options.h"
+#include "buildstamp.h"   // written by tools/build_stamp.py on every build
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 #include <esp_system.h>
 #include "player.h"
+#include "sdstore.h"
 
 static const char* const NAMES[HEALTH_COUNT] = { "main", "display" };
 static volatile uint32_t last[HEALTH_COUNT], worst[HEALTH_COUNT];
@@ -118,20 +121,29 @@ void healthAudio() {                              // audio task: keep it cheap
   audioLast = now;
 }
 
+const char* fwVersion() {                         // "0.9.720-s31.20261207.2150" (no spaces: the web pages use it in URLs)
+  return YOVERSION "-s31." BUILD_STAMP;
+}
+
 String healthJson() {
   static const char* const RR[] = { "unknown", "power on", "external", "software", "PANIC", "interrupt watchdog", "task watchdog",
                                     "other watchdog", "deep sleep", "BROWNOUT", "sdio", "usb", "jtag", "efuse", "power glitch", "cpu lockup" };
   int r = esp_reset_reason();
-  String j = "{\"uptime_s\":" + String(millis() / 1000) + ",\"last_reset\":\"" + (r >= 0 && r < 16 ? RR[r] : "?") + "\"";
+  String j = "{\"fw\":\"" + String(fwVersion()) + "\",\"uptime_s\":" + String(millis() / 1000) + ",\"last_reset\":\"" + (r >= 0 && r < 16 ? RR[r] : "?") + "\"";
   j += ",\"int_free\":" + String(freeInt());
   j += ",\"int_min\":" + String(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
   j += ",\"int_largest\":" + String(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
   j += ",\"psram_free\":" + String(heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+  j += ",\"sd\":\"" + sdStoreInfo() + "\"";
   j += ",\"rssi\":" + String(WiFi.RSSI()) + ",\"audio_buf\":" + String(player.inBufferFilled());
   for (int i = 0; i < HEALTH_COUNT; i++) j += String(",\"") + NAMES[i] + "_worst_ms\":" + String(worst[i]);
   j += ",\"audio_worst_ms\":" + String(audioWorst) + ",\"audio_late\":" + String(audioLate);
   j += ",\"audio_stack_free\":" + String(player.getHighWatermark());   // lowest ever, bytes
   j += ",\"display_fps\":" + String(fps) + ",\"busiest\":\"" + String(cpuNow) + "\"";
+#if DSP_MODEL==DSP_RGB800
+  extern const char* widgetProfile();
+  j += String(",\"widgets_ms\":\"") + widgetProfile() + "\"";       // top,left:ms per second
+#endif
   j += ",\"events\":[";
   static Ev copy[24];
   portENTER_CRITICAL(&mux);

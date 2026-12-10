@@ -13,8 +13,11 @@
 #include "../displays/dspcore.h"
 #include "../displays/btscreen.h"
 #include "../displays/bigart.h"
+#include "../displays/background.h"
 #include "../displays/stationlist.h"
+#include "../displays/fonts/yo_freefonts.h"
 #include "health.h"
+#include "../plugins/stationlogo/stationlogo.h"
 #include "../plugins/albumart/albumart.h"
 #ifndef PL_CUR_OFFSET
   #define PL_CUR_OFFSET 0
@@ -215,6 +218,9 @@ void Display::_buildPager(){
     #else
       _metabackground = new FillWidget(metaBGConfInv, config.theme.metafill);
     #endif
+    #if DSP_MODEL==DSP_RGB800
+      if (modernUI()) { delete _metabackground; _metabackground = nullptr; }   // the green line is a decoration
+    #endif
   #endif
   #if DSP_MODEL==DSP_NOKIA5110
     _plbackground = new FillWidget(playlBGConf, 1);
@@ -224,6 +230,10 @@ void Display::_buildPager(){
     _vuwidget = new VuWidget(getvuConf(), getbandsConf(), config.theme.vumax, config.theme.vumin, config.theme.background);
   #endif
   #ifndef HIDE_VOLBAR
+   #if DSP_MODEL==DSP_RGB800
+    _volbar = nullptr;
+    if (!modernUI())                                 // modern look: "Vol: n%" in the status bar is enough
+   #endif
     _volbar = new SliderWidget(volbarConf, config.theme.volbarin, config.theme.background, 100, config.theme.volbarout); // "vol_step"
   #endif
   #ifndef HIDE_HEAPBAR
@@ -381,6 +391,9 @@ void Display::_start() {
   #ifdef USE_NEXTION
     //nextion.putcmd("page player");
     nextion.start();
+  #endif
+  #if DSP_MODEL==DSP_NV3041A || DSP_MODEL==DSP_RGB800
+    bgShow();                                 // background picture only from the player on (boot screen stays plain)
   #endif
   _buildPager();
   _mode = PLAYER;
@@ -677,6 +690,9 @@ void Display::loop() {
 #ifdef BIG_ART
   if (_mode == BIGART) bigArtLoop();
 #endif
+#if DSP_MODEL==DSP_RGB800
+  modernLoop();
+#endif
 #ifdef USE_NEXTION
   nextion.loop();
 #endif
@@ -712,6 +728,15 @@ void Display::loop() {
 #endif
 #ifdef ALBUM_ART
         case COVERART: albumArtSet(request.payload); if (_weatherIcon) _weatherIcon->refreshCover(); break;
+#endif
+#if DSP_MODEL==DSP_RGB800
+        case LOGOART:                                  // a station logo arrived (plugins/stationlogo)
+          { char m[64]; snprintf(m, sizeof m, "LOGOART mode %d num %d logo %d", (int)_mode, (int)config.lastStation(), stationLogoMain() ? 1 : 0); healthEvent(m); }
+          if (_stationNum && _mode == PLAYER) _stationNum->setNum(config.lastStation());
+  #ifdef STATION_LIST
+          if (_mode == STLIST) stListLogos();
+  #endif
+          break;
 #endif
         case CLOSEPLAYLIST: player.sendCommand({PR_PLAY, request.payload}); break;
         case CLOCK: 
@@ -773,6 +798,13 @@ void Display::loop() {
           #if DSP_MODEL==DSP_ST7735
             if(_weather && !player.isRunning() && timekeeper.weatherBuf)
               _weather->setText(timekeeper.weatherBuf);
+          #elif DSP_MODEL==DSP_RGB800
+            if (_weather && timekeeper.weatherBuf) {
+              if (modernUI()) {             // static: shortened with "..." if it would have to scroll
+                const GFXfont* wf = yoScrollFont(weatherConf.widget.textsize);
+                _weather->setText(yoFit(wf, String(timekeeper.weatherBuf), 760).c_str());
+              } else _weather->setText(timekeeper.weatherBuf);
+            }
           #else
             if(_weather && timekeeper.weatherBuf) _weather->setText(timekeeper.weatherBuf);
           #endif

@@ -11,3 +11,5 @@ dependencies.lock
 mqttoptions.h
 data/data/wifi.csv
 *.tar.gz
+src/core/buildstamp.h
+.dummy/

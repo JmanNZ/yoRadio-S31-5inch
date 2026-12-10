@@ -56,7 +56,21 @@ public:
   void writeFillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color) override;
 
   void fillScreen(uint16_t color) override;
+  void fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color) override;
+  void drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t color) override { writeFastHLine(x, y, w, color); }
+  void drawFastVLine(int16_t x, int16_t y, int16_t h, uint16_t color) override { writeFastVLine(x, y, h, color); }
   void drawRGBBitmap(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w, int16_t h);
+
+  // Background picture (background.h). The theme background colour is "transparent" on screen:
+  // fills/pixels in it restore the picture, and the keyed bitmap pushes replace it with the picture.
+  bool bgOn() const;
+  void bgRestore(int16_t x, int16_t y, int16_t w, int16_t h);
+  void drawRGBBitmapKeyed(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w, int16_t h);
+  void drawRGBBitmapDarkKey(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w, int16_t h); // black edges blend in (icons)
+  void fillRectAlpha(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color, uint8_t alpha);   // over the picture
+  void fillRoundRectAlpha(int16_t x, int16_t y, int16_t w, int16_t h, int16_t r, uint16_t color, uint8_t alpha);
+  // picture with alpha over the background picture; under: a fillRoundRectAlpha colour already there (alpha 0 = none)
+  void drawRGBA(int16_t x, int16_t y, const uint16_t *rgb, const uint8_t *a, int16_t w, int16_t h, uint16_t under = 0, uint8_t underA = 0);
 
   Arduino_GFX* raw();
 

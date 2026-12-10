@@ -5,8 +5,10 @@
 #include "plugins/backlight/backlight.h" // backlight plugin
 #include "plugins/ledstrip/ledstrip.h" // ledstrip plugin
 #include "core/health.h"
+#include "core/sdstore.h"
 #include <esp_heap_caps.h>
 #include "plugins/albumart/albumart.h"
+#include "plugins/stationlogo/stationlogo.h"
 #include "plugins/btbridge/btbridge.h" // Bluetooth A2DP transmitter (S31 Classic BT)
 #include "core/telnet.h"
 #include "core/player.h"
@@ -107,6 +109,7 @@ void setup() {
   backlightPluginInit();
 #ifdef ALBUM_ART
   albumArtPluginInit();
+  stationLogoPluginInit();
 #endif
 #ifdef USE_BT_BRIDGE_PLUGIN
   btbridgePluginInit();
@@ -119,6 +122,8 @@ void setup() {
   config.init();
   clock_tts_setup();
   display.init();
+  sdStoreBegin();   // optional microSD (logo cache), SPI mode
+  { extern void screenshotBegin(); screenshotBegin(); }   // port 8081: display screenshot (BMP)
   player.init();
   network.begin();
   if (network.status != CONNECTED && network.status!=SDREADY) {
@@ -152,6 +157,7 @@ void setup() {
 }
 
 void loop() {
+  sdStoreLoop();
   healthTick(HEALTH_MAIN);
   timekeeper.loop1();
   telnet.loop();

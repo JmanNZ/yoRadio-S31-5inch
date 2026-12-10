@@ -14,4 +14,5 @@ void stListOpen();                                 // screen was just cleared: d
 void stListLoop();
 void stListInvalidate();                           // something may have drawn over us
 bool stListTap(int payload);                       // true = close
+void stListLogos();                                // new logos in the cache: redraw the rows
 #endif

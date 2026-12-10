@@ -11,6 +11,7 @@
 #define displayRGB800conf_h
 
 #include "../../core/config.h"
+#include "../modernui.h"      // modernUI(): BoomBox + background picture = the mockup layout
 
 #define SX(v)           ((uint16_t)((v) * 5 / 3))      // 480 -> 800
 #define SY(v)           ((uint16_t)((v) * 30 / 17))    // 272 -> 480
@@ -41,8 +42,17 @@
 
 /* SCROLLS */
 const ScrollConfig metaConf     PROGMEM = {{ TFT_FRAMEWDT+SX(53), SY(2), 4, WA_CENTER }, 140, true,  MAX_WIDTH-SX(112), 5000, SX(7), 40 };
-const ScrollConfig title1Conf   PROGMEM = {{ TFT_FRAMEWDT, SY(35), 2, WA_CENTER }, 140, true,  MAX_WIDTH, 5000, SX(7), 40 };
-const ScrollConfig title2Conf   PROGMEM = {{ TFT_FRAMEWDT, SY(56), 1, WA_CENTER }, 140, false, MAX_WIDTH, 5000, SX(7), 40 };
+// artist / song: bigger in the modern look (artist bold 24, song bold 27)
+inline ScrollConfig gettitle1Conf() {
+  if (modernUI()) return {{ TFT_FRAMEWDT, 64, 3, WA_CENTER }, 140, true, MAX_WIDTH, 5000, SX(7), 40 };
+  return {{ TFT_FRAMEWDT, SY(35), 2, WA_CENTER }, 140, true,  MAX_WIDTH, 5000, SX(7), 40 };
+}
+inline ScrollConfig gettitle2Conf() {
+  if (modernUI()) return {{ TFT_FRAMEWDT, 97, 4, WA_CENTER }, 140, false, MAX_WIDTH, 5000, SX(7), 40 };
+  return {{ TFT_FRAMEWDT, SY(56), 1, WA_CENTER }, 140, false, MAX_WIDTH, 5000, SX(7), 40 };
+}
+#define title1Conf gettitle1Conf()
+#define title2Conf gettitle2Conf()
 // Playlist (long-press): font level 7 = DejaVuSans26 + 20 px padding -> ~61 px rows, 7 visible
 const ScrollConfig playlistConf PROGMEM = {{ TFT_FRAMEWDT, SY(146), 7, WA_LEFT }, 140, true,  MAX_WIDTH, 1000, SX(7), 40 };
 #define PL_ITEM_PAD     20
@@ -50,7 +60,11 @@ const ScrollConfig playlistConf PROGMEM = {{ TFT_FRAMEWDT, SY(146), 7, WA_LEFT }
 #define PL_BG_SHIFT     0
 const ScrollConfig apTitleConf  PROGMEM = {{ TFT_FRAMEWDT, TFT_FRAMEWDT, 4, WA_CENTER }, 140, false, MAX_WIDTH, 0, SX(7), 40 };
 const ScrollConfig apSettConf   PROGMEM = {{ TFT_FRAMEWDT, DSP_HEIGHT-TFT_FRAMEWDT-SY(16), 5, WA_LEFT }, 140, false, MAX_WIDTH, 0, SX(7), 40 };
-const ScrollConfig weatherConf  PROGMEM = {{ SX(10), SY(80), 1, WA_CENTER }, 140, false, MAX_WIDTH+SX(20), 0, SX(3), 60 };
+// modern: 5 px higher, clear of the clock frame at 168
+inline ScrollConfig getweatherConf() {
+  return {{ SX(10), (uint16_t)(modernUI() ? SY(80) - 5 : SY(80)), 1, WA_CENTER }, 140, false, MAX_WIDTH+SX(20), 0, SX(3), 60 };
+}
+#define weatherConf getweatherConf()
 
 /* BACKGROUNDS */
 const FillConfig metaBGConf     PROGMEM = {{ 0, 0, 0, WA_LEFT }, DSP_WIDTH, SY(30), false };
@@ -63,9 +77,13 @@ const FillConfig heapbarConf    PROGMEM = {{ 0, DSP_HEIGHT-SY(2), 0, WA_LEFT }, 
 /* WIDGETS */
 const WidgetConfig bootstrConf  PROGMEM = { 0, SY(243), 5, WA_CENTER };
 const WidgetConfig bitrateConf  PROGMEM = { SX(6), SY(62), 2, WA_RIGHT };
-const WidgetConfig voltxtConf   PROGMEM = { 0, DSP_HEIGHT-SY(38), 5, WA_CENTER };
-const WidgetConfig iptxtConf    PROGMEM = { TFT_FRAMEWDT, DSP_HEIGHT-SY(38), 5, WA_LEFT };
-const WidgetConfig rssiConf     PROGMEM = { TFT_FRAMEWDT, DSP_HEIGHT-SY(38), 5, WA_RIGHT };
+// footer: inside the status bar (with icons) in the modern look
+inline WidgetConfig getvoltxtConf() { return modernUI() ? WidgetConfig{ 350, 368, 5, WA_LEFT } : WidgetConfig{ 0, DSP_HEIGHT-SY(38), 5, WA_CENTER }; }
+inline WidgetConfig getiptxtConf()  { return modernUI() ? WidgetConfig{ 56, 371, 5, WA_LEFT } : WidgetConfig{ TFT_FRAMEWDT, DSP_HEIGHT-SY(38), 5, WA_LEFT }; }
+inline WidgetConfig getrssiConf()   { return modernUI() ? WidgetConfig{ 24, 371, 5, WA_RIGHT } : WidgetConfig{ TFT_FRAMEWDT, DSP_HEIGHT-SY(38), 5, WA_RIGHT }; }
+#define voltxtConf getvoltxtConf()
+#define iptxtConf  getiptxtConf()
+#define rssiConf   getrssiConf()
 const WidgetConfig numConf      PROGMEM = { 0, SY(170), 1, WA_CENTER };
 const WidgetConfig apNameConf   PROGMEM = { TFT_FRAMEWDT, SY(88), 3, WA_CENTER };
 const WidgetConfig apName2Conf  PROGMEM = { TFT_FRAMEWDT, SY(120), 3, WA_CENTER };
@@ -77,18 +95,22 @@ const ProgressConfig bootPrgConf PROGMEM = { 90, SX(14), SX(4) };
 /* BITRATE */
 inline BitrateConfig getfullbitrateConf() {
   switch (config.store.vuLayout) {
-    case 1: case 2: case 3: return {{ 672, 295, 2, WA_LEFT }, 56 };   // under TTS/FADE: the left side belongs to the album cover
+    case 2: if (modernUI()) return {{ 684, 262, 2, WA_LEFT }, 50 };   // modern: under TTS/FADE, inside the right column
+            return {{ 672, 295, 2, WA_LEFT }, 56 };
+    case 1: case 3: return {{ 672, 295, 2, WA_LEFT }, 56 };   // under TTS/FADE: the left side belongs to the album cover
     default: return {{ DSP_WIDTH-TFT_FRAMEWDT-SX(70), SY(108), 2, WA_RIGHT }, SX(38) };
   }
 }
 
 /* STATION NUMBER (outline box, left of the meta bar) */
 inline StationNumConfig getstationNumConf() {
+  if (modernUI()) return {{ 12, 5, 2, WA_LEFT }, 100 };     // 100 x 50 rounded box
   return {{ SX(3), SY(2), 2, WA_LEFT }, SX(52) };
 }
 
 /* PLAY MODE (filled box, right of the meta bar) */
 inline PlayModeConfig getplayModeConf() {
+  if (modernUI()) return {{ DSP_WIDTH - 12 - 100, 5, 2, WA_LEFT }, 100 };
   return {{ DSP_WIDTH - SX(3) - SX(52), SY(2), 2, WA_LEFT }, SX(52) };
 }
 
@@ -96,14 +118,18 @@ inline PlayModeConfig getplayModeConf() {
 inline VUBandsConfig getbandsConf() {
   switch (config.store.vuLayout) {
     case 1: return { SX(220), config.store.vuBarHeightStr, SX(20), config.store.vuBarGapStr, config.store.vuBarCountStr, config.store.vuFadeSpeedStr };
-    case 2: return { SX(220), config.store.vuBarHeightBbx, SX(20), config.store.vuBarGapBbx, config.store.vuBarCountBbx, config.store.vuFadeSpeedBbx };
+    case 2: if (modernUI())                       // modern: 329..357, clear of the status bar frame at 362
+              return { SX(220), (uint16_t)min<int>(config.store.vuBarHeightBbx, 28), SX(20), config.store.vuBarGapBbx, config.store.vuBarCountBbx, config.store.vuFadeSpeedBbx };
+            return { SX(220), config.store.vuBarHeightBbx, SX(20), config.store.vuBarGapBbx, config.store.vuBarCountBbx, config.store.vuFadeSpeedBbx };
     case 3: return { SX(460), config.store.vuBarHeightStd, config.store.vuBarGapStd, 5, config.store.vuBarCountStd, config.store.vuFadeSpeedStd };
     default: return { config.store.vuBarHeightDef, 200, SX(6), config.store.vuBarGapDef, config.store.vuBarCountDef, config.store.vuFadeSpeedDef };
   }
 }
 inline WidgetConfig getvuConf() {
   switch (config.store.vuLayout) {
-    case 1: case 2: case 3: return { TFT_FRAMEWDT, DSP_HEIGHT - SY(70), 1, WA_CENTER };
+    case 2: if (modernUI()) return { TFT_FRAMEWDT, 329, 1, WA_CENTER };   // between the date and the status bar
+            return { TFT_FRAMEWDT, DSP_HEIGHT - SY(70), 1, WA_CENTER };
+    case 1: case 3: return { TFT_FRAMEWDT, DSP_HEIGHT - SY(70), 1, WA_CENTER };
     default: return { TFT_FRAMEWDT, SY(110), 1, WA_LEFT };
   }
 }
@@ -117,7 +143,9 @@ inline WidgetConfig getvuConf() {
 
 /* CLOCK (Default layout: clock moved up and date 5 below it as in Boombox; the scaled
    480x272 values put the date on top of the clock). Default VU height 200 (scaled 238 hit the IP row). */
+#define CLOCK_Y_MOD     280      // modern look: inside the clock frame (168..288)
 inline WidgetConfig getclockConf() {
+  if (modernUI()) return { CLOCK_R, CLOCK_Y_MOD, 70, WA_RIGHT };
   switch (config.store.vuLayout) {
     case 1: case 2: case 3: return { CLOCK_R, CLOCK_Y, 70, WA_RIGHT };
     default: return { CLOCK_R_DEF, CLOCK_Y_DEF, 70, WA_RIGHT };
@@ -126,6 +154,7 @@ inline WidgetConfig getclockConf() {
 
 /* WEATHER ICON */
 inline WidgetConfig getWeatherIconConf() {
+  if (modernUI()) return { 48, 191, 2, WA_LEFT };
   switch (config.store.vuLayout) {
     case 1: case 2: case 3: return { TFT_FRAMEWDT+SX(8), SY(102), 2, WA_LEFT };
     default: return { DSP_WIDTH-TFT_FRAMEWDT-SX(65), SY(156), 2, WA_RIGHT };
@@ -142,6 +171,8 @@ static inline uint16_t dateLeftByLayout(uint8_t ly) {
   switch (ly) { case 1: case 2: case 3: return CLOCK_R; default: return CLOCK_R_DEF; }
 }
 inline ScrollConfig getDateConf(uint8_t ly) {
+  if (ly == 2 && modernUI())                               // centred between the two decoration lines
+    return {{ 270, 290, 1, WA_CENTER }, 128, false, 260, 5000, 1, 50 };
   ScrollConfig c = kDateBase;
   c.widget.top  = dateTopByLayout(ly);
   c.widget.left = dateLeftByLayout(ly);
@@ -150,13 +181,14 @@ inline ScrollConfig getDateConf(uint8_t ly) {
 inline ScrollConfig getDateConf() { return getDateConf(config.store.vuLayout); }
 
 const char numtxtFmt[] PROGMEM = "%d";
-const char   rssiFmt[] PROGMEM = "WiFi %ddBm";
+#define rssiFmt (modernUI() ? "%d dBm" : "WiFi %ddBm")    // modern: the wifi icon says "WiFi"
 const char  iptxtFmt[] PROGMEM = "IP: %s";
 const char voltxtFmt[] PROGMEM = "Vol: %d%%";
 const char bitrateFmt[] PROGMEM = "%d kBs";
 
 /* SCREENSAVER MOVES */
 inline MoveConfig getclockMove() {
+  if (modernUI()) return { CLOCK_R, CLOCK_Y_MOD, -1 };
   switch (config.store.vuLayout) {
     case 1: case 2: case 3: return { CLOCK_R, CLOCK_Y, -1 };
     default: return { CLOCK_R_DEF, CLOCK_Y_DEF, -1 };
@@ -180,6 +212,7 @@ inline StatusWidgetConfig getstatusConf(uint8_t idx) {
   const uint16_t H  = SY(18);
   const uint8_t  TS = 6;
 
+  if (modernUI()) return {{ 684, (uint16_t)(176 + idx * 42), TS, WA_LEFT }, 100, 34 };
   if (config.store.vuLayout == 0) {
     uint16_t rightEdge = DSP_WIDTH - TFT_FRAMEWDT - SX(175);
     uint16_t left = (uint16_t)(rightEdge - (uint16_t)((2 - idx) * (W + SX(20))));

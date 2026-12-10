@@ -3,6 +3,8 @@
 #include "dspcore.h"
 #include "fonts/yo_freefonts.h"
 #include "../core/config.h"
+#include "../plugins/stationlogo/stationlogo.h"
+#include "modernui.h"
 #include <esp_heap_caps.h>
 #include <vector>
 
@@ -63,9 +65,16 @@ static void drawText(bool art) {
   add(v, station, { 3, 2, 6 }, tw, 3, config.theme.meta, 0);
   add(v, artist,  { 4, 3, 2, 6 }, tw, 4, config.theme.title1, 48);
   add(v, title,   { 3, 1, 5 }, tw, 5, config.theme.title2, artist.length() ? 20 : 48);
-  int h = 0;
+  const LogoImg* logo = stationLogoBig();              // the station's logo above its name (if there is one)
+  if (!logo) logo = stationLogoMain();                 // made before the big size existed: the badge size
+  const int logoGap = LOGO_HEAD_H / 3;
+  int h = logo ? logo->h + logoGap : 0;
   for (auto& b : v) h += b.gap + (int)b.lines.size() * yoFontHeight(b.font);
   int y = max(0, (dsp.height() - h) / 2);
+  if (logo) {
+    dsp.drawRGBA(x0 + (w - logo->w) / 2, y, logo->rgb, logo->a, logo->w, logo->h, mui::DISC, 225);
+    y += logo->h + logoGap;
+  }
   dsp.setTextSize(1);
   for (auto& b : v) {
     y += b.gap;
@@ -97,7 +106,7 @@ static void drawArt() {
 
 static void draw(bool all) {
   uint32_t art = albumArtKey();
-  String text = String(config.station.name) + "\n" + config.station.title;
+  String text = String(config.station.name) + "\n" + config.station.title + "\n" + String(stationLogoKey());
   bool layout = (art != 0) != (shownArt != 0);
   if (all || layout || text != shownText) drawText(art != 0);
   if (art && (all || art != shownArt)) drawArt();

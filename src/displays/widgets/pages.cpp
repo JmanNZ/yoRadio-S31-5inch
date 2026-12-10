@@ -51,8 +51,45 @@ Page::~Page() {
   // what about deleting _pages ???
 }
 
+#if DSP_MODEL==DSP_RGB800
+// health (/get?health=1 "widgets"): CPU per widget loop over the last second, busiest first, as "y,x:ms"
+static struct { const Widget* w; uint16_t top, left; uint32_t us; } prof[32];   // w: only compared, never used
+static char profText[160] = "";
+static uint32_t profBase = 0;
+const char* widgetProfile() { return profText; }
+static void profAdd(const Widget* w, uint32_t us) {
+  for (auto& p : prof) {
+    if (p.w == w) { p.us += us; return; }
+    if (!p.w) { p.w = w; p.top = w->profTop(); p.left = w->profLeft(); p.us = us; return; }
+  }
+}
+static void profFlush() {
+  const uint32_t now = millis();
+  if (now - profBase < 1000) return;
+  const uint32_t span = now - profBase;
+  profBase = now;
+  int n = 0;
+  profText[0] = 0;
+  for (int k = 0; k < 6; k++) {                         // top 6
+    int best = -1;
+    for (int i = 0; i < 32; i++) if (prof[i].w && prof[i].us && (best < 0 || prof[i].us > prof[best].us)) best = i;
+    if (best < 0) break;
+    n += snprintf(profText + n, sizeof(profText) - n, "%s%u,%u:%lu", k ? " " : "", prof[best].top, prof[best].left,
+                  (unsigned long)(prof[best].us * 1000 / span / 1000));
+    prof[best].us = 0;
+    if (n >= (int)sizeof(profText) - 1) break;
+  }
+  for (auto& p : prof) p = { nullptr, 0, 0, 0 };
+}
+#endif
+
 void Page::loop() {
+#if DSP_MODEL==DSP_RGB800
+  if(_active) for (const auto& w : _widgets) { uint32_t t = micros(); w->loop(); profAdd(w, micros() - t); }
+  profFlush();
+#else
   if(_active) for (const auto& w : _widgets) w->loop();
+#endif
 }
 
 Widget& Page::addWidget(Widget* widget) {

@@ -4,6 +4,7 @@
 #include "player.h"
 #include "network.h"
 #include "telnet.h"
+#include "health.h"
 #include "es8389.h"
 //#include "esp_heap_caps.h"
 
@@ -392,7 +393,7 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
     }
   }
   if (strcmp(str, "sys.version") == 0 || strcmp(str, "version") == 0) {
-    printf(clientId, "##SYS.VERSION#: %s\n> ", YOVERSION);
+    printf(clientId, "##SYS.VERSION#: %s\n> ", fwVersion());
     return;
   }
   if (strcmp(str, "sys.boot") == 0 || strcmp(str, "boot") == 0 || strcmp(str, "reboot") == 0) {

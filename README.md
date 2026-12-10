@@ -27,12 +27,24 @@ Everything from yoRadio-Fusion (web interface, 4 screen layouts, weather, VU met
   volume. Can be switched off in Settings > screen > Album art.
 
   ![Full-height album cover](docs/Pic-2.jpg)
-- **Full-screen station list**: tap the station number (top left). Big buttons, 14 stations per page, arrows or a
-  swipe to turn pages, tap a station to play it.
+- **Modern look** (new in v1.1): a picture background with glass panels, a bottom button bar
+  (previous / play-stop / next / station list) and a cleaner player screen. The old swipe / long-press station
+  selector is gone; the station list replaces it.
+- **Station logos** (new in v1.1): looked up automatically on [radio-browser.info](https://www.radio-browser.info)
+  and shown in the station badge, in the station list and (large) on the full-screen cover. Logos are cached on an
+  SD card. Missing or wrong logo? In the web interface's playlist editor click the logo to upload your own picture
+  (PNG or JPG), or ↺ to look it up again.
+- **SD card** (new in v1.1): any FAT32 card in the board's slot is used as the logo and cover cache (SPI mode;
+  the board's SD-MMC mode hangs in this Arduino core). Without a card, logos are kept in memory only.
+- **Full-screen station list**: tap the station number (top left) or the list button. Big buttons, 14 stations per
+  page, arrows or a swipe to turn pages, tap a station to play it.
 
   ![Station list](docs/Pic-3.jpg)
-- **Health page** for troubleshooting: `http://<radio-ip>/get?health=1` (memory, stalls, recent events) and
-  `http://<radio-ip>/get?bt=1` (Bluetooth status and buffer counters).
+- **Health page** for troubleshooting: `http://<radio-ip>/get?health=1` (firmware build, memory, stalls, SD card,
+  recent events) and `http://<radio-ip>/get?bt=1` (Bluetooth status and buffer counters).
+- **Screenshots**: `curl http://<radio-ip>:8081/ -o screen.bmp` saves what the screen shows
+  (`tools/screenshot.sh` converts it to PNG).
+- After a web firmware update the radio carries on playing by itself.
 
 ![Bluetooth screen](docs/Pic-4.jpg)
 
@@ -90,7 +102,9 @@ are kept.
      0x10000 firmware.bin 0xc90000 spiffs.bin
    python -m esptool --chip esp32s31 -p COM5 write-flash 0x0 full-flash.bin
    ```
-   After that, `firmware.bin` can be installed from the web interface (Settings > system > Firmware).
+   After that, `firmware.bin` can be installed from the web interface (Settings > system > Firmware), or pushed
+   from the command line with `tools/ota_push.sh <radio-ip>` (expects the file as
+   `yoRadio-S31-5inch-OTA-firmware.bin` in the project folder).
 
 Board settings live in `myoptions.h` (display, touch, Bluetooth, album art) and `platformio.ini`.
 Platform: [pioarduino](https://github.com/pioarduino/platform-espressif32) 61.04.00 (Arduino core 4.0.0,
@@ -124,12 +138,13 @@ attempts ran out, and a few smaller ones.
 
 - Display: 800x480 RGB565, backlight GPIO17. Touch: GT911 on I2C SDA 2 / SCL 3 (passive mode).
 - Audio: ES8389 at I2C address 0x10 (7-bit), I2S BCLK 54 / WS 47 / DOUT 56, amplifier enable GPIO42.
-- The SD card slot and RTC are not used (the clock is set over the internet).
+- SD card slot in SPI mode: CLK 24, MOSI 25, MISO 20, CS 23. The RTC is not used (the clock is set over the
+  internet).
 
 ## What was left out
 
 To keep this repository small, it only contains what this board uses. Drivers for other displays, touch chips and
-the VS1053 decoder, SD card, RTC, DLNA, BME280, LED strip, and the screen languages other than English were
+the VS1053 decoder, SD card playback, RTC, DLNA, BME280, LED strip, and the screen languages other than English were
 removed. For another board or language, use [yoRadio-Fusion](https://github.com/SimZs/yoRadio-Fusion).
 MQTT is kept (optional, see above).
 

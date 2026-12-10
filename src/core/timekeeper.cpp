@@ -9,6 +9,9 @@
 #include "netserver.h"
 #include "rtcsupport.h"
 #include "bmesupport.h"
+#if DSP_MODEL==DSP_RGB800
+#include "../displays/modernui.h"
+#endif
 #include "../displays/tools/l10n.h"
 #include "../pluginsManager/pluginsManager.h"
 #ifdef USE_NEXTION
@@ -642,6 +645,10 @@ if (n <= 0 || (size_t)n >= sizeof(httpget)) {
               );
             #endif
             }
+          #if DSP_MODEL==DSP_RGB800 && !defined(IMPERIALUNIT)
+            if (modernUI())                 // modern look: short line, no scrolling (display.cpp trims it to fit)
+              snprintf(timekeeper.weatherBuf, WEATHER_STRING_L, "%.1f\xC2\xB0" "C  |  wind: %.1f km/h", tempf, wind_km);
+          #endif
 
             display.putRequest(NEWWEATHER);
           } else {

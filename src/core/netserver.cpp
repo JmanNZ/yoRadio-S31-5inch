@@ -1,6 +1,8 @@
 #include "options.h"
 #include "../plugins/btbridge/btbridge.h"
 #include "health.h"
+#include "sdstore.h"
+#include "../plugins/stationlogo/stationlogo.h"
 #include "webcache.h"
 #include <memory>
 #include "Arduino.h"
@@ -66,6 +68,7 @@ void handleNotFound(AsyncWebServerRequest * request);
 void onWsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType type, void *arg, uint8_t *data, size_t len);
 
 bool  shouldReboot  = false;
+static bool otaWasPlaying = false, webWasPlaying = false;   // yoRadio-S31: resume after a firmware / web file upload
 
 #ifdef MQTT_ROOT_TOPIC
 //Ticker mqttplaylistticker;
@@ -367,6 +370,41 @@ webserver.on("/get", HTTP_GET, [](AsyncWebServerRequest *request){
     return;
   }
 
+  if (request->hasParam("sd")) {                     // diagnostic: sd=mount | end | test[&files=N] | result
+    const String v = request->getParam("sd")->value();
+    if (v == "test") { request->send(200, "text/plain", sdStoreTest(request->hasParam("files") ? request->getParam("files")->value().toInt() : 300)); return; }
+    if (v == "result") { request->send(200, "text/plain", sdStoreTestResult()); return; }
+    sdStoreRequest(v == "mount" ? 1 : v == "end" ? 2 : 0);
+    request->send(200, "text/plain", "ok");
+    return;
+  }
+#if DSP_MODEL==DSP_RGB800
+  if (request->hasParam("screen")) {                 // moved: plain socket on port 8081 (src/core/screenshot.cpp)
+    request->send(200, "text/plain", "screenshot: http://<radio>:8081/");
+    return;
+  }
+  if (request->hasParam("logo")) {                   // logo=<station> [&del=1&url=..]: playlist editor preview / redo
+    const String n = request->getParam("logo")->value();
+    if (request->hasParam("del")) {
+      stationLogoForget(n.c_str(), request->hasParam("url") ? request->getParam("url")->value().c_str() : "");
+      request->send(200, "text/plain", "ok");
+      return;
+    }
+    static uint8_t* buf = (uint8_t*)heap_caps_malloc(16384, MALLOC_CAP_SPIRAM);
+    size_t len = 0;
+    if (!buf || !stationLogoFile(n.c_str(), buf, 16384, len)) { request->send(404, "text/plain", "none"); return; }
+    AsyncResponseStream* r = request->beginResponseStream("application/octet-stream", len);
+    r->addHeader("Cache-Control", "no-store");
+    r->write(buf, len);
+    request->send(r);
+    return;
+  }
+  if (request->hasParam("logos")) {                  // logos=clear: look all station logos up again
+    if (request->getParam("logos")->value() == "clear") stationLogoClear();
+    request->send(200, "text/plain", "ok");
+    return;
+  }
+#endif
   if (request->hasParam("health")) {
     request->send(200, "application/json", healthJson());
     return;
@@ -429,6 +467,17 @@ webserver.on("/get", HTTP_GET, [](AsyncWebServerRequest *request){
   request->send(400, "text/plain", "Missing param");
 });
 
+#if DSP_MODEL==DSP_RGB800
+  // station logo: curl -F "file=@logo.png" "http://<radio>/uploadlogo?name=<station name>"
+  webserver.on("/uploadlogo", HTTP_POST,
+    [](AsyncWebServerRequest *request){
+      if (stationLogoUploadOk()) request->send(200, "text/plain", "saved\n");
+      else request->send(400, "text/plain", "not saved: needs ?name=<station>, a .png or .jpg file and the SD card\n");
+    },
+    [](AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final){
+      stationLogoUpload(request, filename, index, data, len, final);
+    });
+#endif
   /* ------------------myTheme webUI upload---------------*/
   webserver.on("/uploadtheme", HTTP_POST, 
   [](AsyncWebServerRequest *request){
@@ -1025,6 +1074,7 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
     if (!index) {
       int target = (request->getParam("updatetarget", true)->value() == "spiffs") ? U_SPIFFS : U_FLASH;
       Serial.printf("Update Start: %s\n", filename.c_str());
+      otaWasPlaying = player.isRunning();             // the stop below records "not playing" for smartstart
       player.sendCommand({PR_STOP, 0});
       display.putRequest(NEWMODE, UPDATING);
 #ifdef USE_BT_BRIDGE_PLUGIN
@@ -1047,6 +1097,7 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
     if (final) {
       if (Update.end(true)) {
         log_i("[OTA] success, %u bytes", (unsigned)(index + len));
+        if (otaWasPlaying && config.store.smartstart != 2) config.setSmartStart(1);   // play again after the reboot
       } else {
         log_e("[OTA] end: %s", Update.errorString());
         request->send(200, "text/html", updateError());
@@ -1055,6 +1106,7 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
   }else{ // "/webboard"
     DBGVB("File: %s, size:%u bytes, index: %u, final: %s\n", filename.c_str(), len, index, final?"true":"false");
     if (!index) {
+      webWasPlaying = player.isRunning();
       player.sendCommand({PR_STOP, 0});
       String spath = "/www/";
       if(filename=="playlist.csv" || filename=="wifi.csv" || filename=="ircodes.csv") spath = "/data/";
@@ -1067,6 +1119,7 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
       request->_tempFile.close();
       if (filename != "playlist.csv" && filename != "wifi.csv" && filename != "ircodes.csv") webCacheRefresh("/www/" + filename);
       if(filename=="playlist.csv") config.indexPlaylist();
+      if (webWasPlaying) { webWasPlaying = false; player.sendCommand({PR_PLAY, config.lastStation()}); }   // web page files: carry on playing
       #if IR_PIN!=255
       if(filename=="ircodes.csv") {
         if(config.importIR()) {
@@ -1216,7 +1269,7 @@ void handleNotFound(AsyncWebServerRequest * request) {
       "var formAction='%s';\n"
       "var playMode='%s';\n"
       "var dlnaSupported=%d;\n",
-      YOVERSION,
+      fwVersion(),
       (network.status == CONNECTED && !config.emptyFS) ? "webboard" : "",
       (network.status == CONNECTED) ? "player" : "ap",
     #ifdef USE_DLNA

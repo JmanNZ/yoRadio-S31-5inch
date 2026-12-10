@@ -7,6 +7,7 @@
 #include "../displays/btscreen.h"
 #include "../displays/bigart.h"
 #include "../displays/stationlist.h"
+#include "../displays/modernui.h"
 #include "display.h"
 #include "player.h"
 #include "../plugins/backlight/backlight.h"
@@ -231,6 +232,7 @@ bool istouched = _istouched();
               display.putRequest(BTTAP, up ? STLIST_NEXT : STLIST_PREV);
             }
 #endif
+#ifndef STATION_LIST                          // old scrolling station selector: replaced by the station list (tap the station name)
             if(display.mode()==PLAYER || display.mode()==STATIONS){
               int16_t yDelta = map(abs(touchStation - touchY), 0, _height, 0, TS_STEPS);
               display.putRequest(NEWMODE, STATIONS);
@@ -239,6 +241,7 @@ bool istouched = _istouched();
                 touchStation = touchY;
               }
             }
+#endif
             break;
           }
         default:
@@ -280,6 +283,10 @@ bool istouched = _istouched();
                         btTouchToScreen(tx, ty);
                         if (display.mode() == BTMENU || display.mode() == STLIST)
                           display.putRequest(BTTAP, ((int)tx << 16) | ty);
+                        #if DSP_MODEL==DSP_RGB800
+                        else if (display.mode() == PLAYER && modernButtonHit(tx, ty) >= 0)
+                          modernButton(modernButtonHit(tx, ty));
+                        #endif
                         else if (display.mode() == PLAYER && btBadgeHit(tx, ty))
                           display.putRequest(NEWMODE, BTMENU);
                         else if (display.mode() == PLAYER && stListHit(tx, ty))
@@ -295,7 +302,11 @@ bool istouched = _istouched();
                         onBtnClick(EVT_BTNCENTER);
                     }
         }else{
+#ifdef STATION_LIST
+          if (display.mode() == STATIONS) display.putRequest(NEWMODE, PLAYER);   // long press: no more old selector
+#else
           display.putRequest(NEWMODE, display.mode() == PLAYER ? STATIONS : PLAYER);
+#endif
         }
       }
       direct = TSD_STAY;

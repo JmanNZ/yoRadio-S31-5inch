@@ -19,7 +19,34 @@
 #include "../tools/psframebuffer.h"
 #include "../../plugins/btbridge/btbridge.h"
 #include "../../plugins/albumart/albumart.h"
+#include "../../plugins/stationlogo/stationlogo.h"
 #include <math.h> 
+
+#if DSP_MODEL==DSP_RGB800
+// ---- modern look (modernui.h): rounded badges, transparent text ----
+static void muCentered(const GFXfont* f, const char* s, int cx, int top, int h, uint16_t c) {
+  dsp.setFont(f);
+  dsp.setTextSize(1);
+  dsp.setCursor(cx - (int)yoStringWidth(f, s) / 2, top + h / 2 - yoFontHeight(f) / 2 + yoBaselineOffset(f));
+  yoPrintUtf8(dsp, s, c, c, f);
+  dsp.setFont();
+}
+static void muBadge(int x, int y, int w, int h, int r, bool filled, uint16_t accent) {
+  if (filled) { dsp.fillRoundRectAlpha(x, y, w, h, r, accent, 255); return; }
+  dsp.fillRoundRectAlpha(x, y, w, h, r, accent, 255);
+  dsp.fillRoundRectAlpha(x + 2, y + 2, w - 4, h - 4, r - 2, mui::DISC, 225);
+}
+static void muBtRune(int cx, int cy, uint16_t c) {   // Bluetooth symbol, 24 px tall
+  for (int d = 0; d < 2; d++) {
+    dsp.drawFastVLine(cx + d, cy - 12, 25, c);
+    dsp.drawLine(cx + d, cy - 12, cx + 7 + d, cy - 6, c);
+    dsp.drawLine(cx + 7 + d, cy - 6, cx - 7 + d, cy + 6, c);
+    dsp.drawLine(cx + d, cy + 12, cx + 7 + d, cy + 6, c);
+    dsp.drawLine(cx + 7 + d, cy + 6, cx - 7 + d, cy - 6, c);
+  }
+}
+#endif
+
 
 namespace {
 
@@ -1337,7 +1364,11 @@ void VuWidget::_draw() {
   // ------------------------------------------------------------
   // BLIT TO DISPLAY
   // ------------------------------------------------------------
+#if DSP_MODEL==DSP_RGB800
+  dsp.drawRGBBitmapKeyed(_config.left, _config.top, _canvas->getBuffer(), g.canvasW, g.canvasH);
+#else
   dsp.drawRGBBitmap(_config.left, _config.top, _canvas->getBuffer(), g.canvasW, g.canvasH);
+#endif
 }
 
 void VuWidget::loop() {
@@ -1983,6 +2014,24 @@ void BitrateWidget::_draw() {
 
     uint16_t boxW = _dimension * 2;      // teljes szélesség
     uint16_t boxH = _dimension / 2;      // magasság
+#if DSP_MODEL==DSP_RGB800
+    if (modernUI()) {
+      char br[8], fm[4] = "";
+      if (_bitrate < 1000) snprintf(br, sizeof(br), "%d", _bitrate); else snprintf(br, sizeof(br), "%.1f", _bitrate / 1000.0);
+      switch (_format) {
+        case BF_MP3: strcpy(fm, "MP3"); break;  case BF_AAC: strcpy(fm, "AAC"); break;
+        case BF_FLAC: strcpy(fm, "FLC"); break; case BF_OGG: strcpy(fm, "OGG"); break;
+        case BF_WAV: strcpy(fm, "WAV"); break;  case BF_VOR: strcpy(fm, "VOR"); break;
+        case BF_OPU: strcpy(fm, "OPU"); break;  default: break;
+      }
+      dsp.fillRoundRectAlpha(_config.left, _config.top, boxW, boxH, 7, mui::GREEN, 255);
+      dsp.fillRoundRectAlpha(_config.left + 2, _config.top + 2, _dimension - 2, boxH - 4, 0, mui::DISC, 230);
+      const GFXfont* f = yoScrollFont(6);
+      muCentered(f, br, _config.left + _dimension / 2, _config.top, boxH, mui::GREEN);
+      muCentered(f, fm, _config.left + _dimension + _dimension / 2, _config.top, boxH, mui::INK);
+      return;
+    }
+#endif
 
     // --- Keret és kitöltés ---
     dsp.drawRect(_config.left, _config.top, boxW, boxH, _fgcolor);
@@ -2458,8 +2507,13 @@ void WeatherIconWidget::_draw(){
   if (_img) {
     const IconSet& set = currentIconSet();
     const uint16_t* big = scaleIcon(_img, set.w, set.h);
+  #if DSP_MODEL==DSP_RGB800
+    if (big) dsp.drawRGBBitmapDarkKey(iconX, iconY, big, w, h);
+    else     dsp.drawRGBBitmapDarkKey(iconX, iconY, _img, set.w, set.h);
+  #else
     if (big) dsp.drawRGBBitmap(iconX, iconY, big, w, h);
     else     dsp.drawRGBBitmap(iconX, iconY, _img, set.w, set.h);
+  #endif
   }
 #else
   if (_img) dsp.drawRGBBitmap(iconX, iconY, _img, w, h);
@@ -2541,6 +2595,7 @@ void WeatherIconWidget::setTemp(float tempC) {
 /**************************
       STATIONNUM WIDGET
  **************************/
+
 void StationNumWidget::init(StationNumConfig conf, uint16_t fgcolor, uint16_t bgcolor) {
     Widget::init(conf.widget, fgcolor, bgcolor);
     _dimension = conf.dimension;
@@ -2560,6 +2615,19 @@ void StationNumWidget::_draw() {
     uint16_t boxW = _dimension;      // szélesség = dimension
     uint16_t boxH = _dimension / 2;  // magasság  = dimension/2
 
+#if DSP_MODEL==DSP_RGB800
+    if (modernUI()) {
+      char nb[6];
+      snprintf(nb, sizeof(nb), "%d", _num);
+      muBadge(_config.left, _config.top, boxW, boxH, 12, false, mui::GREEN);
+      if (const LogoImg* L = stationLogoMain()) {        // the station's logo instead of its number
+        dsp.drawRGBA(_config.left + (boxW - L->w) / 2, _config.top + (boxH - L->h) / 2, L->rgb, L->a, L->w, L->h, mui::DISC, 225);
+        return;
+      }
+      muCentered(yoScrollFont(_num > 999 ? 2 : 4), nb, _config.left + boxW / 2, _config.top, boxH, mui::GREEN);
+      return;
+    }
+#endif
     // Üres keret (outline), mint a BitrateWidget bal fele
     dsp.drawRect(_config.left, _config.top, boxW, boxH, _fgcolor);
 
@@ -2616,6 +2684,21 @@ void PlayModeWidget::_draw() {
     label = "BT";                        // tap opens the Bluetooth screen; filled = speaker connected
     if (!btbridgePlugin.isConnected()) { fg = _fgcolor; bg = _bgcolor; }
 #endif
+#if DSP_MODEL==DSP_RGB800
+    if (modernUI()) {
+      const bool on = bg != _bgcolor;    // filled = connected / active
+      const uint16_t tc = on ? mui::INK : mui::GREEN;
+      muBadge(_config.left, _config.top, boxW, boxH, 12, on, mui::GREEN);
+      const GFXfont* f = yoScrollFont(4);
+      const int tw = yoStringWidth(f, label);
+      const int cx = _config.left + boxW / 2 - 10;
+      muCentered(f, label, cx, _config.top, boxH, tc);
+      #ifdef USE_BT_BRIDGE_PLUGIN
+      muBtRune(cx + tw / 2 + 14, _config.top + boxH / 2, tc);
+      #endif
+      return;
+    }
+#endif
     // Teli háttér (filled), mint a BitrateWidget jobb (codec) fele
     dsp.fillRect(_config.left, _config.top, boxW, boxH, bg);
     if (bg == _bgcolor) dsp.drawRect(_config.left, _config.top, boxW, boxH, fg);
@@ -2653,6 +2736,18 @@ void StatusWidget::init(StatusWidgetConfig conf, const char* label,
 void StatusWidget::_draw() {
     uint16_t boxColor  = _active ? _fgcolor : _bgcolor;
     uint16_t textColor = _active ? _bgcolor : _fgcolor;
+#if DSP_MODEL==DSP_RGB800
+    if (modernUI()) {
+      dsp.bgRestore(_config.left, _config.top, _boxW, _boxH);
+      if (_active) dsp.fillRoundRectAlpha(_config.left, _config.top, _boxW, _boxH, 9, mui::GREEN, 255);
+      else {
+        dsp.fillRoundRectAlpha(_config.left, _config.top, _boxW, _boxH, 9, mui::EDGE, 255);
+        dsp.fillRoundRectAlpha(_config.left + 2, _config.top + 2, _boxW - 4, _boxH - 4, 7, mui::DISC, 200);
+      }
+      muCentered(yoScrollFont(3), _label, _config.left + _boxW / 2, _config.top, _boxH, _active ? mui::INK : mui::GREEN);
+      return;
+    }
+#endif
     dsp.fillRect(_config.left, _config.top, _boxW, _boxH, boxColor);
 
     const GFXfont* fnt     = yoScrollFont(_config.textsize);
@@ -2670,6 +2765,9 @@ void StatusWidget::_draw() {
 }
 
 void StatusWidget::_clear() {
+#if DSP_MODEL==DSP_RGB800
+    if (modernUI()) { dsp.bgRestore(_config.left, _config.top, _boxW, _boxH); return; }
+#endif
     dsp.fillRect(_config.left, _config.top, _boxW, _boxH, _bgcolor);
 }
 

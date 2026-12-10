@@ -1,0 +1,1 @@
+yoRadio-S31: local copy of the Arduino SD library (core 4.0.0) with vTaskDelay(1) in the two card wait loops of src/sd_diskio.cpp, so a hung card can't trip the task watchdog.

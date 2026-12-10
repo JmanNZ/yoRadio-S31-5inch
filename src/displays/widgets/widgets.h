@@ -18,6 +18,8 @@ class Widget{
     Widget(){ _active   = false; }
     virtual ~Widget(){}
     virtual void loop(){}
+    uint16_t profTop() const { return _config.top; }   // health: CPU per widget
+    uint16_t profLeft() const { return _config.left; }
     virtual void init(WidgetConfig conf, uint16_t fgcolor, uint16_t bgcolor){
       _config = conf;
       _fgcolor  = fgcolor;
